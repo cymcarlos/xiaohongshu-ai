@@ -10,6 +10,7 @@ import (
 	"github.com/go-rod/rod"
 	"github.com/sirupsen/logrus"
 	"github.com/xpzouying/headless_browser"
+	"github.com/xpzouying/xiaohongshu-mcp/ai"
 	"github.com/xpzouying/xiaohongshu-mcp/browser"
 	"github.com/xpzouying/xiaohongshu-mcp/configs"
 	"github.com/xpzouying/xiaohongshu-mcp/cookies"
@@ -19,7 +20,10 @@ import (
 )
 
 // XiaohongshuService 小红书业务服务
-type XiaohongshuService struct{}
+type XiaohongshuService struct {
+	claudeClient      *ai.ClaudeClient
+	siliconFlowClient *ai.SiliconFlowClient
+}
 
 // NewXiaohongshuService 创建小红书服务实例
 func NewXiaohongshuService() *XiaohongshuService {
@@ -587,4 +591,101 @@ func (s *XiaohongshuService) GetMyProfile(ctx context.Context) (*UserProfileResp
 	}
 
 	return response, nil
+}
+
+// GenerateContent AI 生成小红书文案
+func (s *XiaohongshuService) GenerateContent(ctx context.Context, req *ai.GenerateContentRequest) (*ai.GenerateContentResponse, error) {
+	if s.claudeClient == nil {
+		return nil, fmt.Errorf("Claude 客户端未初始化，请设置 ANTHROPIC_API_KEY")
+	}
+	return s.claudeClient.GenerateContent(ctx, req)
+}
+
+// GenerateImages AI 生成配图
+func (s *XiaohongshuService) GenerateImages(ctx context.Context, req *ai.GenerateImagesRequest) (*ai.GenerateImagesResponse, error) {
+	if s.siliconFlowClient == nil {
+		return nil, fmt.Errorf("SiliconFlow 客户端未初始化，请设置 SILICONFLOW_API_KEY")
+	}
+
+	paths, err := s.siliconFlowClient.GenerateImages(ctx, req.Prompts)
+	if err != nil {
+		return nil, err
+	}
+
+	return &ai.GenerateImagesResponse{ImagePaths: paths}, nil
+}
+
+// AutoPublish 全自动生成并发布
+func (s *XiaohongshuService) AutoPublish(ctx context.Context, req *ai.AutoPublishRequest) (*ai.AutoPublishResponse, error) {
+	// 1. 搜索参考笔记
+	logrus.Infof("AutoPublish: 搜索参考笔记 - %s", req.Topic)
+	searchResult, err := s.SearchFeeds(ctx, req.Topic)
+	if err != nil {
+		logrus.Warnf("AutoPublish: 搜索参考笔记失败，继续生成: %v", err)
+	}
+
+	// 提取参考标题
+	var refs []ai.Reference
+	if searchResult != nil {
+		for _, feed := range searchResult.Feeds {
+			if feed.NoteCard.DisplayTitle != "" {
+				refs = append(refs, ai.Reference{Title: feed.NoteCard.DisplayTitle})
+			}
+		}
+	}
+
+	// 2. 生成文案
+	logrus.Info("AutoPublish: 生成文案")
+	contentReq := &ai.GenerateContentRequest{
+		Topic:      req.Topic,
+		Style:      req.Style,
+		References: refs,
+	}
+	content, err := s.GenerateContent(ctx, contentReq)
+	if err != nil {
+		return nil, fmt.Errorf("生成文案失败: %w", err)
+	}
+
+	// 3. 生成配图
+	imageCount := req.ImageCount
+	if imageCount <= 0 {
+		imageCount = len(content.ImagePrompts)
+	}
+	if imageCount <= 0 {
+		imageCount = 1
+	}
+	// 截取需要的 prompt 数量
+	prompts := content.ImagePrompts
+	if len(prompts) > imageCount {
+		prompts = prompts[:imageCount]
+	}
+	for len(prompts) < imageCount {
+		prompts = append(prompts, prompts[0])
+	}
+
+	logrus.Infof("AutoPublish: 生成 %d 张配图", imageCount)
+	imgResp, err := s.GenerateImages(ctx, &ai.GenerateImagesRequest{Prompts: prompts})
+	if err != nil {
+		return nil, fmt.Errorf("生成配图失败: %w", err)
+	}
+
+	// 4. 发布内容
+	logrus.Info("AutoPublish: 发布内容")
+	publishReq := &PublishRequest{
+		Title:      content.Title,
+		Content:    content.Content,
+		Images:     imgResp.ImagePaths,
+		Tags:       content.Tags,
+		ScheduleAt: req.ScheduleAt,
+	}
+	publishResult, err := s.PublishContent(ctx, publishReq)
+	if err != nil {
+		return nil, fmt.Errorf("发布失败: %w", err)
+	}
+
+	return &ai.AutoPublishResponse{
+		GeneratedContent: content,
+		ImagePaths:       imgResp.ImagePaths,
+		PublishResult:    publishResult,
+	}, nil
 }
