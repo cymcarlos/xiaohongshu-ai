@@ -15,12 +15,14 @@ func main() {
 		binPath        string // 浏览器二进制文件路径
 		port           string
 		anthropicKey   string
+		anthropicURL   string
 		siliconFlowKey string
 	)
 	flag.BoolVar(&headless, "headless", true, "是否无头模式")
 	flag.StringVar(&binPath, "bin", "", "浏览器二进制文件路径")
 	flag.StringVar(&port, "port", ":18060", "端口")
 	flag.StringVar(&anthropicKey, "anthropic-key", "", "Anthropic API Key")
+	flag.StringVar(&anthropicURL, "anthropic-url", "", "Anthropic API Base URL")
 	flag.StringVar(&siliconFlowKey, "siliconflow-key", "", "SiliconFlow API Key")
 	flag.Parse()
 
@@ -29,6 +31,12 @@ func main() {
 	}
 	if anthropicKey == "" {
 		anthropicKey = os.Getenv("ANTHROPIC_API_KEY")
+	}
+	if anthropicKey == "" {
+		anthropicKey = os.Getenv("ANTHROPIC_AUTH_TOKEN")
+	}
+	if anthropicURL == "" {
+		anthropicURL = os.Getenv("ANTHROPIC_BASE_URL")
 	}
 	if siliconFlowKey == "" {
 		siliconFlowKey = os.Getenv("SILICONFLOW_API_KEY")
@@ -44,7 +52,7 @@ func main() {
 
 	// 注入 AI 客户端
 	if anthropicKey != "" {
-		xiaohongshuService.claudeClient = ai.NewClaudeClient(anthropicKey)
+		xiaohongshuService.claudeClient = ai.NewClaudeClient(anthropicKey, anthropicURL)
 		logrus.Info("Claude AI 客户端已初始化")
 	}
 	if siliconFlowKey != "" {
