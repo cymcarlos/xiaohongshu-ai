@@ -3,6 +3,7 @@ package main
 import (
 	"net/http"
 
+	"github.com/xpzouying/xiaohongshu-mcp/ai"
 	"github.com/xpzouying/xiaohongshu-mcp/cookies"
 	"github.com/xpzouying/xiaohongshu-mcp/xiaohongshu"
 
@@ -292,4 +293,61 @@ func (s *AppServer) myProfileHandler(c *gin.Context) {
 
 	c.Set("account", "ai-report")
 	respondSuccess(c, map[string]any{"data": result}, "获取我的主页成功")
+}
+
+// generateContentHandler AI 生成文案
+func (s *AppServer) generateContentHandler(c *gin.Context) {
+	var req ai.GenerateContentRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		respondError(c, http.StatusBadRequest, "INVALID_REQUEST",
+			"请求参数错误", err.Error())
+		return
+	}
+
+	result, err := s.xiaohongshuService.GenerateContent(c.Request.Context(), &req)
+	if err != nil {
+		respondError(c, http.StatusInternalServerError, "GENERATE_CONTENT_FAILED",
+			"生成文案失败", err.Error())
+		return
+	}
+
+	respondSuccess(c, result, "生成文案成功")
+}
+
+// generateImagesHandler AI 生成配图
+func (s *AppServer) generateImagesHandler(c *gin.Context) {
+	var req ai.GenerateImagesRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		respondError(c, http.StatusBadRequest, "INVALID_REQUEST",
+			"请求参数错误", err.Error())
+		return
+	}
+
+	result, err := s.xiaohongshuService.GenerateImages(c.Request.Context(), &req)
+	if err != nil {
+		respondError(c, http.StatusInternalServerError, "GENERATE_IMAGES_FAILED",
+			"生成配图失败", err.Error())
+		return
+	}
+
+	respondSuccess(c, result, "生成配图成功")
+}
+
+// autoPublishHandler 全自动生成并发布
+func (s *AppServer) autoPublishHandler(c *gin.Context) {
+	var req ai.AutoPublishRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		respondError(c, http.StatusBadRequest, "INVALID_REQUEST",
+			"请求参数错误", err.Error())
+		return
+	}
+
+	result, err := s.xiaohongshuService.AutoPublish(c.Request.Context(), &req)
+	if err != nil {
+		respondError(c, http.StatusInternalServerError, "AUTO_PUBLISH_FAILED",
+			"自动发布失败", err.Error())
+		return
+	}
+
+	respondSuccess(c, result, "自动发布成功")
 }

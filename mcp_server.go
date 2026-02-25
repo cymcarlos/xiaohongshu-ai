@@ -95,6 +95,25 @@ type FavoriteFeedArgs struct {
 	Unfavorite bool   `json:"unfavorite,omitempty" jsonschema:"是否取消收藏，true为取消收藏，false或未设置则为收藏"`
 }
 
+// GenerateContentMCPArgs AI 生成文案参数
+type GenerateContentMCPArgs struct {
+	Topic string `json:"topic" jsonschema:"内容主题，如'咖啡探店'、'护肤心得'"`
+	Style string `json:"style" jsonschema:"内容风格: 种草/测评/教程/日常/攻略"`
+}
+
+// GenerateImagesMCPArgs AI 生成配图参数
+type GenerateImagesMCPArgs struct {
+	Prompts []string `json:"prompts" jsonschema:"英文图片生成提示词列表"`
+}
+
+// AutoPublishMCPArgs 全自动发布参数
+type AutoPublishMCPArgs struct {
+	Topic      string `json:"topic" jsonschema:"内容主题"`
+	Style      string `json:"style" jsonschema:"内容风格: 种草/测评/教程/日常/攻略"`
+	ImageCount int    `json:"image_count,omitempty" jsonschema:"生成图片数量，默认根据文案自动决定"`
+	ScheduleAt string `json:"schedule_at,omitempty" jsonschema:"定时发布时间（可选），ISO8601格式，不填则立即发布"`
+}
+
 // InitMCPServer 初始化 MCP Server
 func InitMCPServer(appServer *AppServer) *mcp.Server {
 	// 创建 MCP Server
@@ -433,7 +452,55 @@ func registerTools(server *mcp.Server, appServer *AppServer) {
 		}),
 	)
 
-	logrus.Infof("Registered %d MCP tools", 13)
+	// 工具 14: AI 生成文案
+	mcp.AddTool(server,
+		&mcp.Tool{
+			Name:        "generate_content",
+			Description: "使用 AI 生成小红书文案，包括标题、正文、标签和图片提示词",
+			Annotations: &mcp.ToolAnnotations{
+				Title:        "Generate Content",
+				ReadOnlyHint: true,
+			},
+		},
+		withPanicRecovery("generate_content", func(ctx context.Context, req *mcp.CallToolRequest, args GenerateContentMCPArgs) (*mcp.CallToolResult, any, error) {
+			result := appServer.handleGenerateContent(ctx, args)
+			return convertToMCPResult(result), nil, nil
+		}),
+	)
+
+	// 工具 15: AI 生成配图
+	mcp.AddTool(server,
+		&mcp.Tool{
+			Name:        "generate_images",
+			Description: "使用 AI 生成小红书配图，输入英文提示词列表，返回本地图片路径",
+			Annotations: &mcp.ToolAnnotations{
+				Title:           "Generate Images",
+				DestructiveHint: boolPtr(true),
+			},
+		},
+		withPanicRecovery("generate_images", func(ctx context.Context, req *mcp.CallToolRequest, args GenerateImagesMCPArgs) (*mcp.CallToolResult, any, error) {
+			result := appServer.handleGenerateImages(ctx, args)
+			return convertToMCPResult(result), nil, nil
+		}),
+	)
+
+	// 工具 16: 全自动生成并发布
+	mcp.AddTool(server,
+		&mcp.Tool{
+			Name:        "auto_publish",
+			Description: "全自动流程：搜索参考笔记 → AI生成文案 → AI生成配图 → 发布到小红书",
+			Annotations: &mcp.ToolAnnotations{
+				Title:           "Auto Publish",
+				DestructiveHint: boolPtr(true),
+			},
+		},
+		withPanicRecovery("auto_publish", func(ctx context.Context, req *mcp.CallToolRequest, args AutoPublishMCPArgs) (*mcp.CallToolResult, any, error) {
+			result := appServer.handleAutoPublish(ctx, args)
+			return convertToMCPResult(result), nil, nil
+		}),
+	)
+
+	logrus.Infof("Registered %d MCP tools", 16)
 }
 
 // convertToMCPResult 将自定义的 MCPToolResult 转换为官方 SDK 的格式

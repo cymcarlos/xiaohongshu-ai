@@ -51,6 +51,14 @@ func setupRoutes(appServer *AppServer) *gin.Engine {
 		api.POST("/feeds/comment", appServer.postCommentHandler)
 		api.POST("/feeds/comment/reply", appServer.replyCommentHandler)
 		api.GET("/user/me", appServer.myProfileHandler)
+
+		// AI 路由组
+		aiGroup := api.Group("/ai")
+		{
+			aiGroup.POST("/generate_content", appServer.generateContentHandler)
+			aiGroup.POST("/generate_images", appServer.generateImagesHandler)
+			aiGroup.POST("/auto_publish", appServer.autoPublishHandler)
+		}
 	}
 
 	return router

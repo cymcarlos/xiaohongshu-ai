@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/sirupsen/logrus"
+	"github.com/xpzouying/xiaohongshu-mcp/ai"
 	"github.com/xpzouying/xiaohongshu-mcp/cookies"
 	"github.com/xpzouying/xiaohongshu-mcp/xiaohongshu"
 )
@@ -702,5 +703,94 @@ func (s *AppServer) handleReplyComment(ctx context.Context, args map[string]inte
 			Type: "text",
 			Text: responseText,
 		}},
+	}
+}
+
+// handleGenerateContent 处理 AI 生成文案
+func (s *AppServer) handleGenerateContent(ctx context.Context, args GenerateContentMCPArgs) *MCPToolResult {
+	logrus.Info("MCP: AI 生成文案")
+
+	req := &ai.GenerateContentRequest{
+		Topic: args.Topic,
+		Style: ai.ContentStyle(args.Style),
+	}
+
+	result, err := s.xiaohongshuService.GenerateContent(ctx, req)
+	if err != nil {
+		return &MCPToolResult{
+			Content: []MCPContent{{Type: "text", Text: "生成文案失败: " + err.Error()}},
+			IsError: true,
+		}
+	}
+
+	jsonData, err := json.MarshalIndent(result, "", "  ")
+	if err != nil {
+		return &MCPToolResult{
+			Content: []MCPContent{{Type: "text", Text: "序列化失败: " + err.Error()}},
+			IsError: true,
+		}
+	}
+
+	return &MCPToolResult{
+		Content: []MCPContent{{Type: "text", Text: string(jsonData)}},
+	}
+}
+
+// handleGenerateImages 处理 AI 生成配图
+func (s *AppServer) handleGenerateImages(ctx context.Context, args GenerateImagesMCPArgs) *MCPToolResult {
+	logrus.Info("MCP: AI 生成配图")
+
+	req := &ai.GenerateImagesRequest{Prompts: args.Prompts}
+
+	result, err := s.xiaohongshuService.GenerateImages(ctx, req)
+	if err != nil {
+		return &MCPToolResult{
+			Content: []MCPContent{{Type: "text", Text: "生成配图失败: " + err.Error()}},
+			IsError: true,
+		}
+	}
+
+	jsonData, err := json.MarshalIndent(result, "", "  ")
+	if err != nil {
+		return &MCPToolResult{
+			Content: []MCPContent{{Type: "text", Text: "序列化失败: " + err.Error()}},
+			IsError: true,
+		}
+	}
+
+	return &MCPToolResult{
+		Content: []MCPContent{{Type: "text", Text: string(jsonData)}},
+	}
+}
+
+// handleAutoPublish 处理全自动发布
+func (s *AppServer) handleAutoPublish(ctx context.Context, args AutoPublishMCPArgs) *MCPToolResult {
+	logrus.Info("MCP: 全自动生成并发布")
+
+	req := &ai.AutoPublishRequest{
+		Topic:      args.Topic,
+		Style:      ai.ContentStyle(args.Style),
+		ImageCount: args.ImageCount,
+		ScheduleAt: args.ScheduleAt,
+	}
+
+	result, err := s.xiaohongshuService.AutoPublish(ctx, req)
+	if err != nil {
+		return &MCPToolResult{
+			Content: []MCPContent{{Type: "text", Text: "自动发布失败: " + err.Error()}},
+			IsError: true,
+		}
+	}
+
+	jsonData, err := json.MarshalIndent(result, "", "  ")
+	if err != nil {
+		return &MCPToolResult{
+			Content: []MCPContent{{Type: "text", Text: "序列化失败: " + err.Error()}},
+			IsError: true,
+		}
+	}
+
+	return &MCPToolResult{
+		Content: []MCPContent{{Type: "text", Text: string(jsonData)}},
 	}
 }
